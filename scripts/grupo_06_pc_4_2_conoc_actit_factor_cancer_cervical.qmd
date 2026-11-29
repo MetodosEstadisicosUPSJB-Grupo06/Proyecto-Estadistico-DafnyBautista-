@@ -1,0 +1,316 @@
+---
+title: "grupo_06_pc_4_2_conoc_actit_factor_cancer_cervical"
+Alumnos:
+1)DAFNY ARACELY BAUTISTA CHPANA
+2)ALVARO ABEL RAMOS SUAREZ
+3)MARIA JESUS MENDIVIL LAURA
+4)GALO DANTE QUISPE CANDELA
+5)SONIA ANTHUANET LOLA PRADA URBINA
+---
+
+## Instalar y cargar los paquetes
+
+```{r}
+install.packages("mice")
+install.packages("ggmice")
+```
+
+```{r}
+library(mice)
+library(tidyverse)
+library(here)
+library(rio)
+library(ggmice)
+library(gtsummary)
+```
+
+## Data set de esta práctica
+
+para esta sesión vamos a usar nuestro data set de nuestro grupo de trabajo grupal: `conoc_actit_factor_cancer_cervical`
+
+## Cargamos la data y revisamos la data
+
+```{r}
+data_cancer <- import(here("data", "conoc_actit_factor_cancer_cervical.csv"))
+head(data_cancer)
+```
+
+## Imputación de datos
+
+usaremos la función `colSums()` y dentro `is.na()` para saber en ué variables se encuentran los datos con valores perdidos antes de iniciar la inputación.
+
+```{r}
+colSums(is.na(data_cancer))
+```
+
+veamos los datos perdidos en un mapa de calor usando `plot_pattern()` de **ggmice**
+
+```{r}
+data_cancer |>
+  select(
+    paciente_num,
+    edad,
+    e_marital,
+    religion,
+    procedencia,
+    ocupacion,
+    ocupacion_convi,
+    antec_fam,
+    edad_relacion_sexual,
+    parejas_sex,
+    num_hijos,
+    met_anticoncep,
+    antec_ets,
+    conocimiento,
+    actitud,
+    practica
+  ) |>
+  ggmice::plot_pattern(
+    square = TRUE,
+    rotate = TRUE
+  )
+```
+
+como vemos esta data no nos servirá para el ejercicio por lo que suaremos la data que se usó en clase `s14_glucosa_circun.csv` y la mostramos
+
+```{r}
+data_glucosa <- import(here("data", "s14_glucosa_circun.csv"))
+head(data_glucosa)
+```
+
+## Imputación de datos
+
+usaremos la función `colSums()` y dentro `is.na()` para saber en ué variables se encuentran los datos con valores perdidos antes de iniciar la inputación.
+
+```{r}
+colSums(is.na(data_glucosa))
+```
+
+veamos los datos perdidos en un mapa de calor usando `plot_pattern()` de **ggmice**
+
+```{r}
+data_glucosa |>
+  select(
+    edad,
+    sexo,
+    circun_cintura,
+    imc,
+    acido_urico,
+    glucosa,
+    hdl,
+    trigliceridos,
+    sindrom_metabolico
+  ) |>
+  ggmice::plot_pattern(
+    square = TRUE,
+    rotate = TRUE
+  )
+```
+
+como se aprecia faltan 43 datos en total. Estos se reparten en tres variables: glucosa con 22, IMC (¿con 13 y síndrome metabólico con 8. Además, hay 6 pacientes a los que les faltan datos en dos de estas variables al mismo tiempo.
+
+### Comparación de participantes con y sin valores perdidos
+
+Antes de imputar los datos que faltan, conviene comparar el resto de las variables entre los pacientes que tienen datos completos y los que tienen datos perdidos. Esto nos ayuda a saber si realmente necesitamos imputar o si basta con analizar solo los casos completos. Si ambos grupos se comportan igual en las demás variables, no hace falta rellenar los datos. Vamos a comprobar esto en nuestra data para `glucosa` e `IMC`.
+
+```{r}
+tab_glucosa = data_glucosa |> 
+  dplyr::select(
+    edad,
+    sexo,
+    circun_cintura,
+    imc,
+    acido_urico,
+    glucosa,
+    hdl,
+    trigliceridos,
+    sindrom_metabolico
+  ) |>
+  mutate(missing = factor(
+    is.na(glucosa),
+    levels = c(FALSE, TRUE),
+    labels = c("Sin valores perdidos", "Con valores perdidos")
+  )) |> 
+  tbl_summary(
+    by = missing,
+    statistic = list(
+      all_continuous()  ~ "{mean} ({sd})",
+      all_categorical() ~ "{n}    ({p}%)")
+  ) |> 
+  modify_header(label = "**Variable**",
+                all_stat_cols() ~ "**{level}**<br>N = {n} ({style_percent(p, digits=1)}%)") |> 
+  modify_caption("Características de los participantes segun valor perdido") |> 
+  bold_labels()
+
+tab_imc = data_sm |> 
+  dplyr::select(
+    edad,
+    sexo,
+    circun_cintura,
+    imc,
+    acido_urico,
+    glucosa,
+    hdl,
+    trigliceridos,
+    sindrom_metabolico
+  ) |>
+  mutate(missing = factor(
+    is.na(imc),
+    levels = c(FALSE, TRUE),
+    labels = c("Sin valores perdidos", "Con valores perdidos")
+  )) |> 
+  tbl_summary(
+    by = missing,
+    statistic = list(
+      all_continuous()  ~ "{mean} ({sd})",
+      all_categorical() ~ "{n}    ({p}%)")
+  ) |> 
+  modify_header(label = "**Variable**",
+                all_stat_cols() ~ "**{level}**<br>N = {n} ({style_percent(p, digits=1)}%)") |> 
+  modify_caption("Características de los participantes segun valor perdido") |> 
+  bold_labels()
+
+tab <- tbl_merge(
+  tbls = list(tab_glucosa, tab_imc),
+  tab_spanner = c("**Glucosa**", "**IMC**")
+)
+```
+
+mostramos la tabla
+
+```{r}
+tab
+```
+
+## **Variables incluidas en el proceso de imputación**
+
+Para rellenar los datos faltantes, debemos incluir **todas** las variables que usaremos en el análisis final, incluso las que están completas. Esto evita perder información importante y ayuda a que el modelo calcule con mayor precisión los datos perdidos apoyándose en el resto de los datos. También debemos asegurarnos de que las variables categóricas estén configuradas como **factor**. El código de abajo selecciona estas variables y convierte `sindrom_metabolico` a factor.
+
+```{r}
+input_glucosa =
+  data_glucosa |>
+  dplyr::select(
+    edad,
+    sexo,
+    circun_cintura,
+    imc,
+    acido_urico,
+    glucosa,
+    hdl,
+    trigliceridos,
+    sindrom_metabolico
+  ) |> 
+  mutate(sindrom_metabolico = as.factor(sindrom_metabolico))
+```
+
+### Función `mice()` para imputar datos
+
+Para rellenar los datos que faltan usaremos la función `mice()` (del paquete `mice`). Dentro de ella debemos configurar tres cosas básicas:
+
+- **`m`:** número queremos que se imputen los datos.
+
+- **`seed`:** Semilla para que los resultados sean reproducibles.
+
+- **`method`:** el método que se usará para la imputación.
+
+```{r}
+names(input_glucosa)
+```
+
+El método de imputación la indicaremos con el argumento `method` en el mismo orden que aparecen las variables en el dataset y `"pmm"` para variables continuas y `"logreg"` para variables binarias
+
+```{r}
+data_imputada =
+  mice(
+    input_glucosa,
+    m = 20,
+    method = c(
+      "",
+      "",
+      "",
+      "pmm",
+      "",
+      "pmm",
+      "",
+      "",
+      "logreg"),
+    maxit = 20,
+    seed = 3,
+    print = F
+  )
+```
+
+```{r}
+data_imputada
+```
+
+## Analizando datos imputados
+
+Después de rellenar los datos, debemos revisarlos para comprobar que tengan sentido al compararlos con los datos reales que ya teníamos. Podemos ver esto fácilmente con un gráfico de cajas y bigotes que compare las 20 imputaciones frente a los datos originales sin imputar. Para la variable Glucosa
+
+```{r}
+ggmice(data_imputada, aes(x = .imp, y = glucosa)) +
+  geom_jitter(height = 0, width = 0.25) +
+  geom_boxplot(width = 0.5, size = 1, alpha = 0.55, outlier.shape = NA) +
+  labs(x = "Imputation number")
+```
+
+Para la variables IMC
+
+```{r}
+ggmice(data_imputada, aes(x = .imp, y = imc)) +
+  geom_jitter(height = 0, width = 0.25) +
+  geom_boxplot(width = 0.5, size = 1, alpha = 0.55, outlier.shape = NA) +
+  labs(x = "Imputation number")
+```
+
+Con este gráfico, los datos reales aparecen primero (en azul) y le siguen las 20 cajas de los datos rellenados. Como todos los valores calculados caen dentro del rango de los datos originales, son válidos y tienen sentido.
+
+En cambio, para las variables de categorías, usamos una tabla de doble entrada para comparar los datos completos frente a los incompletos, pero antes debemos convertir la base imputada al formato `long`.
+
+```{r}
+imputada1 <- complete(data_imputada, "long", include = TRUE)
+```
+
+Ahora la tabla.
+
+```{r}
+imputada1 <- imputada1 %>% 
+  mutate(imputed = .imp > 0,
+         imputed = factor(imputed,
+                          levels = c(F,T),
+                          labels = c("Observado", "Imputado")))
+
+prop.table(table(imputada1$sindrom_metabolico,
+                 imputada1$imputed),
+           margin = 2)
+```
+
+Los dos primero número luego del decimal, debe ser similares entre datos observados e imputados.
+
+## Procedimientos luego de la imputación
+
+Para hacer un análisis de regresión con los datos ya imputados, el paso normal es aplicar el modelo usando `with()` sobre el objeto `mids` (como `data_imputada`) y luego usar `pool()` para juntar todos los resultados.
+
+```{r}
+tabla_multi <-
+  data_imputada |> 
+  with(glm(sindrom_metabolico ~ edad + sexo + circun_cintura + 
+             imc + acido_urico + glucosa + hdl + trigliceridos,
+           family = binomial(link = "logit"))) |> 
+  tbl_regression(exponentiate = TRUE,
+                 label = list(
+                   sexo ~ "Sexo",
+                   circun_cintura ~ "Circunferencia de cintura (cm)",
+                   imc ~ "Índice de Masa Corporal",
+                   acido_urico ~ "Ácido Úrico",
+                   glucosa ~ "Glucosa (mg/dL)",
+                   hdl ~ "HDL (mg/dL)",
+                   trigliceridos ~ "Triglicéridos (mg/dL)")) |>
+  bold_p(t = 0.05) |>
+  modify_header(estimate = "**OR ajustado**", p.value = "**p valor** ")
+```
+
+```{r}
+tabla_multi
+```

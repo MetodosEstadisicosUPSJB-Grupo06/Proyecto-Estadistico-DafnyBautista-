@@ -1,0 +1,115 @@
+---
+Titulo: "grupo_06_pc_1_1"
+Alumnos:
+1)DAFNY ARACELY BAUTISTA CHPANA
+2)ALVARO ABEL RAMOS SUAREZ
+3)MARIA JESUS MENDIVIL LAURA
+---
+
+## **INICIO DE LA PRÁCTICA CALIFICADA**
+
+con lo paquetes `finalfit`, `flextable` y `gtsummary` instalados peviamente, los vamos a usar para el desarrollo de la práctica
+
+```{r}
+library(tidyverse)
+library(here)
+library(rio)
+library(gtsummary)
+library(finalfit)
+library(flextable)
+```
+
+usamremos nuestro archivo csv anteriormente creado
+
+```{r}
+data_cancer_cervical = import(here("data", "conoc_actit_factor_cancer_cervical.csv"))
+```
+
+Antes de iniciar el análisis descriptivo de los datos, inspeccionaremos los datos para la eliminación de errores en la codificación o transformación de valores perdidos o anómalos con wlsiguiente código
+
+```{r}
+str(data_cancer_cervical)
+```
+
+vamos a resumir la variable `actitud` categorica usando la función `table()`
+
+```{r}
+table(data_cancer_cervical$actitud, useNA = "ifany")
+```
+
+calculamos la frecuencia relativa
+
+```{r}
+prop.table(table(data_cancer_cervical$actitud, useNA = "ifany"))
+```
+
+veamos si nuestra data tiene valores perdidos, para ello veremos la variable `religión`
+
+```{r}
+prop.table(table(data_cancer_cervical$religion, useNA = "ifany"))
+```
+
+ahora veremos el resumen de variables continuas usando medidas de decehralidad: media y desviación estandar. Si hay datos perdidos en la variable (como sucede con `imc`), es importante añadir el valor `TRUE` al argumento `na.rm =`. Esta elimina los valores perdidos del cálculo.
+
+**MEDIA**
+
+```{r}
+mean(data_cancer_cervical$edad, na.rm = TRUE)
+```
+
+**DESVIACIÓN ESTANDAR**
+
+```{r}
+sd(data_cancer_cervical$edad, na.rm = TRUE)
+```
+
+Para ilustrar mejor aún esto, veamos la distribución de la variable `edad`y `edad_relacion_sexual`
+
+```{r}
+par(mfrow=c(1,2)) 
+hist(data_cancer_cervical$edad)
+hist(data_cancer_cervical$edad_relacion_sexual)
+```
+
+veamos la función `summary()` que nos permitirá calcular varias medidas estadísticas a la vez. Incluyendo las que ya hemos visto arriba. Abajo, un ejemplo con la variable `edad`
+
+```{r}
+summary(data_diabetes$Glucosa)
+```
+
+ahora haremos resumen de otra variable, podemos calcular esto usando la función `group_by()` y `summarize()`
+
+```{r}
+data_cancer_cervical |> 
+  group_by(edad) |> 
+  summarise(n_observ = n(),
+            porcentaje = (n_observ / nrow(data_cancer_cervical)*100))
+```
+
+otro ejemplo con la variable `etnia.` Aquí, `group_by()` agrupa a los pacientes según estado de diabetes y con `summarize()` calcula el promedio de etnia de cada grupo.
+
+```{r}
+data_cancer_cervical |>  
+  group_by(etnia) |> 
+  summarize(promedio = mean(etnia, na.rm = T))
+```
+
+ahora crearemos tablas haciendo uso de la función `tbl_summary()` del paquete `gtsummary` facilita la construcción de esta tabla.
+
+```{r}
+tabla_1 = data_cancer_cervical |> 
+  select(edad, edad_relacion_sexual, etnia, met_anticoncep, procedencia, ocupacion, actitud) |> 
+  tbl_summary(by = etnia) |> 
+  modify_spanning_header(all_stat_cols() ~ "**ETNIA**") |>
+  add_overall() 
+tabla_1
+```
+
+ahora exportamos la tabla usando la función `as_flex_table()` y `save_as_docx` del paquete `flextable`
+
+```{r}
+tabla_1_flex = as_flex_table(tabla_1)
+save_as_docx(tabla_1_flex, path = "tabla_1_flex.docx")
+```
+
+![](images/clipboard-297586436.png)

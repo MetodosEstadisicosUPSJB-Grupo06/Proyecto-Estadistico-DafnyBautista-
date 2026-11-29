@@ -1,0 +1,131 @@
+---
+title: "grupo_06_pc_3_1_conoc_actit_factor_cancer_cervical"
+Alumnos:
+1)DAFNY ARACELY BAUTISTA CHPANA
+2)ALVARO ABEL RAMOS SUAREZ
+3)MARIA JESUS MENDIVIL LAURA
+4)GALO DANTE QUISPE CANDELA
+5)SONIA ANTHUANET LOLA PRADA URBINA
+---
+
+## Instalamos paquetes 
+
+```{r}
+install.packages("broom")
+install.packages("survival")
+install.packages("survminer")
+install.packages("ggsurvfit")
+```
+
+## Usando librerías
+
+```{r}
+library(tidyverse)
+library(lubridate)
+library(survival)
+library(survminer)
+library(gtsummary)
+library(broom)
+library(here)
+library(rio)
+library(ggsurvfit)
+```
+
+# Estimaciones de supervivencia con el método de Kaplan-Meier
+
+El dataset `conoc_actit_factor_cancer_cervical` Para el primer ejecicio haremos uso de las siguientes 3 variables:
+
+edad, actitud y antec_ets
+
+Cargando el dataset
+
+```{r}
+cancer_cervical <- import(here("data", "conoc_actit_factor_cancer_cervical.csv"))
+```
+
+vista del dataset
+
+```{r}
+cancer_cervical |> 
+  select(edad, actitud, antec_ets) |> 
+  summary()
+```
+
+## desenlace en el análisis de supervivencia
+
+Kaplan-Meier calcula la probabilidad de supervivencia a lo largo del tiempo. En R, esto se gestiona mediante la función `Surv()`, la cual genera la variable de respuesta integrando dos componentes clave: el tiempo de seguimiento y el estado del participante (si el evento de interés ocurrió o no).
+
+```{r}
+Surv(cancer_cervical$edad, cancer_cervical$antec_ets)
+```
+
+La participante 1, a la edad de 53 años, tuvo el evento (presentó antecedentes de ETS). La participante 2, a la edad de 54 años, tuvo el evento. La participante 3, a la edad de 26 años, tuvo el evento. La participante 4 fue censurada a la edad de 25 años (no tuvo el evento, es decir, no presentó antecedentes de ETS hasta esa edad).
+
+La variable "respuesta" la incluimos en la función survfit para estimar la probabilidad de supervivencia (una curva) usando el método de Kaplan-Meier
+
+```{r}
+km = survfit(Surv(edad, antec_ets) ~ 1, data = cancer_cervical)
+str(km)
+```
+
+## Gráficos de Kaplan-Meier
+
+```{r}
+survfit2(Surv(edad, antec_ets) ~ 1, data = cancer_cervical) |>  
+  ggsurvfit() +
+  labs(
+    x = "Edad",
+    y = "Probabilidad de antecedentes de ets"
+  ) + 
+  add_censor_mark() +
+  add_confidence_interval() +
+  add_risktable()
+```
+
+# El modelo de regresión de Cox
+
+el **modelo de regresión de Cox** permite cuantificar el tamaño del efecto y realizar análisis multivariables en estudios de supervivencia. En R, este modelo se aplica mediante la función `coxph()` del paquete `survival`.
+
+Usaremos a la variable práctica como la variable independiente de interés
+
+```{r}
+coxph(Surv(parejas_sex, actitud == "negativo") ~ practica, data = cancer_cervical)
+
+```
+
+Aunque el valor p muestra una asociación significativa entre la práctica y la actitud, los informes científicos priorizan reportar el coeficiente exponenciado y su intervalo de confianza al 95%. En R, puedes generar estas tablas utilizando la función `tbl_regression()` del paquete `gtsummary` con el argumento `exponentiate = TRUE`, lo que permite visualizar la razón de riesgos (Hazard Ratio, HR) en lugar del logaritmo del riesgo.
+
+```{r}
+coxph(Surv(parejas_sex, actitud == "negativo") ~ practica, data = cancer_cervical) %>% 
+  tbl_regression(exp = TRUE) 
+```
+
+### Reporte para multiple variables
+
+En los estudios de supervivencia suele ser necesario analizar múltiples covariables a la vez. Para facilitar este proceso en R, la función `tbl_uvregression()` permite ajustar modelos univariables de forma simultánea, devolviendo rápidamente la razón de riesgos (HR) cruda para cada una de las variables de interés.
+
+```{r}
+tabla_cox <- cancer_cervical |>
+  tbl_uvregression(
+    include = c(e_marital, religion),
+    y = Surv(parejas_sex, actitud == "negativo"),
+    method = coxph,
+    exponentiate = TRUE,
+    conf.int = TRUE,
+    hide_n = TRUE,
+    add_estimate_to_reference_rows = FALSE,
+    pvalue_fun = ~ style_pvalue(.x, digits = 3),
+    estimate_fun = ~ style_number(.x, digits = 2),
+    label = list(
+      e_marital ~ "estado martital",
+      religion ~ "religion",
+      conocimiento ~ "conocimiento"
+    )
+  ) |>
+  bold_p(t = 0.05) |>
+  modify_header(estimate = "**HR no ajustado**", p.value = "**Valor P**")
+```
+
+```{r}
+tabla_cox
+```

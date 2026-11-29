@@ -1,0 +1,187 @@
+---
+title: "grupo_06_pc_4_1_conoc_actit_factor_cancer_cervical"
+Alumnos:
+1)DAFNY ARACELY BAUTISTA CHPANA
+2)ALVARO ABEL RAMOS SUAREZ
+3)MARIA JESUS MENDIVIL LAURA
+4)GALO DANTE QUISPE CANDELA
+5)SONIA ANTHUANET LOLA PRADA URBINA
+---
+
+## Instalar y usar los paquetes
+
+```{r}
+install.packages("factoextra")
+install.packages("cluster")
+```
+
+```{r}
+{r}
+library(factoextra)
+library(cluster)
+library(here)
+library(rio)
+library(tidyverse)
+```
+
+## Data set de esta práctica
+
+para esta sesión vamos a usar nuestro data set de nuestro grupo de trabajo grupal: `conoc_actit_factor_cancer_cervical`
+
+## Cargamos la data
+
+```{r}
+cervical <- import(here("data", "conoc_actit_factor_cancer_cervical.csv"))
+```
+
+## Preparamos los datos
+
+para esta práctica calificada solo dejaremos los datos no númericos, por lo tanto los dats de tipo cadena los sacaremos
+
+vemos los datos que tiene nuestra data
+
+```{r}
+cervical
+```
+
+como se aprecia nuestra data tiene muchos datos tipo cadena y muy poco tip numerico por lo que no podrá ser de mucha ayuda para este ejercicio por lo que se optará a realizar la data vista en clase y usaremos el dataset: `s13_hemodialisis.csv` procedemos a importar la data
+
+```{r}
+hemodialisis <- import(here("data", "s13_hemodialisis.csv"))
+```
+
+quitamos los datos de tipo cadena de la data en este caso sería los campos `Sexo y enfermedad_Renal`
+
+```{r}
+hemodialisis_num = hemo_data |> 
+  select(-Sexo, -Enfermedad_Renal) |> 
+  column_to_rownames("id")
+```
+
+## Estandarización de datos
+
+Es importante estandarizar los datos debido que hay algunos valores que tiene diferentes unidades de medida por ejemplo algunas tiene kilogramos otro miligramos etc entonces es importante este paso para ue no haya sesgado de datos. Para ello vamos a usar la función `scale()` para que tengan unidad de medida 0 y desviación estándar uno.
+
+```{r}
+hemodialisis_escalado = scale(hemodialisis_num)
+```
+
+veamos los datos antes de ser escalados
+
+```{r}
+head(hemodialisis_num)
+```
+
+ara veamos como queda la data escalada
+
+```{r}
+head(hemodialisis_escalado)
+```
+
+## Cálculo de distancias
+
+para caluclar las disrancias entre cada par de objetos usaremos la función `dist()` al resultado se conoce como matriz de distancias o de disimilitud
+
+```{r}
+dist_hemodialisis <- dist(hemodialisis_escalado, method = "euclidean")
+```
+
+## Visualización de distancias euclidianas con un mapa de calor
+
+Para detectar gráficamente si hay patrones de agrupamiento, se pueden emplear mapas de calor (heatmaps), los cuales se crean en R con la función `fviz_dist()` del paquete `factoextra`.
+
+```{r}
+fviz_dist(dist_hemodialisis)
+```
+
+## método de agrupamiento: función de enlace (linkage)
+
+ste método agrupa los datos más similares paso a paso hasta integrarlos en un único árbol. A partir de las distancias iniciales (`dist()`), las funciones de enlace definen cómo unir los grupos nuevos con los existentes; aunque hay varias técnicas (simple, completa, promedio, centroide), aquí se prioriza el método de varianza mínima de Ward por ser uno de los más efectivos junto con el enlace completo.
+
+```{r}
+link_hemodialisis <- hclust(d = dist_hemodialisis, method = "ward.D2")
+```
+
+## Dendrogramas para la visualización de patrones
+
+Los dendrogramas es una representación gráfica del árbol jerárquico generado por la función `hclust()`.
+
+```{r}
+fviz_dend(link_hemodialisis, cex = 0.7)
+```
+
+## Grupos en el Dendrograma
+
+Como este método no indica cuántos grupos formar ni dónde cortar el árbol, el investigador debe decidirlo al analizar el dendrograma. Al observarse claramente tres grupos en nuestro gráfico, se fija `k = 3` en el código para definir los clústeres.
+
+```{r}
+fviz_dend(link_hemodialisis, 
+          k = 3,
+          cex = 0.5,
+          k_colors = c("#2E9FDF", "#E7B800", "#FC4E07"),
+          color_labels_by_k = TRUE, 
+          rect = TRUE)
+```
+
+# Agrupamiento con el algoritmo K-Means
+
+K-means es el algoritmo más usado para dividir los datos en una cantidad fija de grupos (k) elegida previamente por el investigador, lo que permite evaluar qué tan bien funciona esa división. Su objetivo es lograr que los elementos dentro de un mismo grupo sean muy parecidos entre sí, pero muy distintos a los de otros grupos, representando cada clúster mediante su punto promedio (centroide). El proceso sigue estos pasos:
+
+1.  Elegir cuántos clústeres formar (ej. $k=3$ grupos de pacientes).
+
+2.  Seleccionar $k$ casos aleatorios como puntos de partida (edad, IMC, creatinina, etc..
+
+3.  Ubicar cada paciente en el grupo cuyo centroide esté más cerca (midiendo la distancia euclidiana de sus variables).
+
+4.  Actualizar el centroide de cada grupo sacando el promedio de las variables de todos los pacientes asignados a él.
+
+5.  Repetir los pasos 3 y 4 hasta que ningún paciente cambie de grupo o se alcance el límite de intentos (10 por defecto en R).
+
+## Número óptimo de clusters
+
+Para elegir el número ideal de grupos (k) en *k-means*, se prueba el algoritmo con varios valores de $k$ y se grafica la dispersión interna de cada grupo. En R esto se calcula con la función `fviz_nbclust()`,
+
+Empezando por escalar los datos.
+
+```{r}
+hemodialisis_escalado = scale(hemodialisis_num)
+```
+
+Ahora graficamos la suma de cuadrados dentro de los gráficos
+
+```{r}
+fviz_nbclust(hemodialisis_escalado, kmeans, nstart = 25, method = "wss") + 
+  geom_vline(xintercept = 3, linetype = 2)
+```
+
+El punto de quiebre indica el número optimo de clusters. En este caso 3
+
+## Cálculo del agrupamiento k-means
+
+```{r}
+set.seed(123)
+km_resultado <- kmeans(hemodialisis_escalado, 3, nstart = 25)
+```
+
+```{r}
+km_resultado
+```
+
+## Visualización de los clústeres k-means
+
+La función `fviz_cluster()` del paquete `factoextra` grafica los clústeres de *k-means* usando los resultados del algoritmo y los datos escalados (`hemodialisis_escalado`).
+
+```{r}
+fviz_cluster(
+  km_res,
+  data = hemodialisis_escalado,
+  palette = c("#2E9FDF", "#E7B800", "#FC4E07"),
+  ellipse.type = "euclid",
+  repel = TRUE,
+  ggtheme = theme_minimal()
+)
+```
+
+Interpretación de resultados
+
+En este gráfico, cada punto es un paciente y los ejes representan las dos dimensiones más importantes creadas por el PCA para separar los grupos con el menor margen de error posible. Aunque se distinguen tres grupos bien definidos, tanto este gráfico como el agrupamiento jerárquico solo muestran la división visual y no explican qué significa cada grupo. Por eso, hace falta hacer análisis adicionales para ver si estos clústeres tienen utilidad clínica real, como comprobar si cambia la supervivencia entre ellos o comparar sus promedios en pruebas clave de laboratorio.

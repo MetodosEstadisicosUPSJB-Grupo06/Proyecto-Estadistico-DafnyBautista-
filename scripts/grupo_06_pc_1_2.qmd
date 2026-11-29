@@ -1,0 +1,148 @@
+---
+Titulo: "grupo_06_pc_1_2"
+Alumnos:
+1)DAFNY ARACELY BAUTISTA CHPANA
+2)ALVARO ABEL RAMOS SUAREZ
+3)MARIA JESUS MENDIVIL LAURA
+4)GALO QUISPE CANDELA
+---
+
+## **INICIO DE LA PRÁCTICA CALIFICADA**
+
+### **INSTALANDO PAQUETES**
+
+Para este ejercicio usaremos los paquetes **rio** **here** para poder importar datasets y **readr** para exportar dataframes. El paquete **rio** tiene la función **import()** para la importación de archivos, mientras que el paquete here para reducir las rutas de la computadora y no tener que escribir toda la ruta. Por otro lado el paquete **readr** mediante la función **write_excel_csv()** nos permitirá exportar los dataframes a archivos con la extensión csv. A continuación, instalaremos los paquetes
+
+```{r}
+install.packages("here") 
+install.packages("rio")  
+install.packages("readr")
+install.packages("tidyverse")
+install.packages("janitor")
+```
+
+### **CARGANDO PAQUETES PARA USARLOS**
+
+Para poder usar los paquetes ya instalados es necesarios usarlos, para ello usamos la función **library()** tal como se muestra acontinuación.
+
+```{r}
+library(here) 
+library(rio) 
+library(readr)
+library(tidyverse)
+library(janitor)
+```
+
+### **IMPORTACIÓN DE ARCHIVOS**
+
+Para importar el archivo **conoc_actit_factor_cancer_cervical*.csv*** que se encuentra en un carpeta ***data*** de nuestro proyecto, haremos uso de las funciones **import()** y **here()** de las librerias **rio** y **here** respectivamente, para ello necesitamos el siguiente código.
+
+`{r} data_cancer_cervical = import(here("data", "conoc_actit_factor_cancer_cervical.csv"))}`
+
+### **EXPORTACIÓN DE ARCHIVOS**
+
+para importar los archivos haremos uso de la librería **readr**, con la función **write_excel_csv().** Donde,el primer argumento es el nombre del dataframe que deseamos exportar, el segundo es el nombre que deseamos asignarle al dataset exportado. esta exportación se realizará de la siguiente manera:
+
+`{r} write_excel_csv(data_cancer_cervical, "datos_cancer_cervical_grupo_06_pc_1_1.csv")}`
+
+### **EL OBJETO TIBBLE (tbl)**
+
+Antes de iniciar el proceso de inspección y limpieza de datos convertiremos el dataframe data_cancer_cervical a un objeto tibble.
+
+```{r}
+data_cancer_cervical_1 = as_tibble(data_cancer_cervical)
+class(data_cancer_cervical_1)
+```
+
+### **INSPECCINANDO Y REALIZANDO LA LIMPIEZA DE DATOS**
+
+Para comenzar, revisamos la cantidad de observaciones y variables del conjunto de datos mediante la función **dim()**. Alternativamente, funciones como **str()** y **glimpse()** (del paquete **dplyr** en tidyverse) no solo brindan estos datos, sino que también muestran los nombres de las variables y un resumen de sus tipos de datos.
+
+```{r}
+dim(data_cancer_cervical_1)
+```
+
+```{r}
+str(data_cancer_cervical_1)
+```
+
+```{r}
+glimpse(data_cancer_cervical_1)
+```
+
+#### REVISAMOS A VER SI HAY NOMBRES MAL ESCRITOS
+
+Realizamos una copia de **data_cancer_cervical_1**
+
+```{r}
+data_cancer_cervical_2 = clean_names(data_cancer_cervical_1)
+```
+
+```{r}
+names(data_cancer_cervical_1)
+```
+
+cambiaremos el nombre de **e_marital** a **estado_marital** usando **rename()**
+
+```{r}
+data_cancer_cervical_3 = rename(data_cancer_cervical_2, estado_marital = e_marital)
+```
+
+veamos los datos con **view()**
+
+```{r}
+view(data_cancer_cervical_3)
+```
+
+para este ejemplo vamos a cambiar los valores de **no uso** a **NO USO** (con mayuscula) de la columna met_anticoptivo
+
+```{r}
+data_cancer_cervical_3 |> count(met_anticoncep) # Cambia de variable categórica
+```
+
+```{r}
+data_cancer_cervical_3 = data_cancer_cervical_3 |> 
+  mutate(metodo = met_anticoncep)
+```
+
+```{r}
+data_cancer_cervical_4 = data_cancer_cervical_3 |>
+  mutate(
+    metodo =
+      case_when(
+        met_anticoncep == "no uso" ~ "NO USO",
+        TRUE ~ met_anticoncep
+      )
+  )
+```
+
+ahora comparamos resultados
+
+```{r}
+table(data_cancer_cervical_4$met_anticoncep, useNA = "ifany")
+```
+
+```{r}
+table(data_cancer_cervical_4$metodo, useNA = "ifany")
+```
+
+#### TRANSFORMANDO UNA VARIABLE A FACTOR
+
+```{r}
+table(data_cancer_cervical_4$metodo)
+```
+
+```{r}
+data_cancer_cervical_4 = data_cancer_cervical_4 |>  
+  mutate(metodo = factor(metodo,
+                       levels = c("diu", "aco", "ampolla de 3 meses", "ampolla mes", "implante_sd", "NO USO"),
+                       labels = c("diu", "aco", "ampolla de 3 meses", "ampolla mes", "implante_sd", "NO USO")))
+```
+
+```{r}
+class(data_cancer_cervical_4$metodo)
+```
+
+```{r}
+levels(data_cancer_cervical_4$metodo)
+```

@@ -1,0 +1,154 @@
+---
+title: "grupo_06_pc_2_3_conoc_actit_factor_cancer_cervical"
+Alumnos:
+1)DAFNY ARACELY BAUTISTA CHPANA
+2)ALVARO ABEL RAMOS SUAREZ
+3)MARIA JESUS MENDIVIL LAURA
+4)GALO DANTE QUISPE CANDELA
+5)SONIA ANTHUANET LOLA PRADA URBINA
+---
+
+# Prueba ANOVA
+
+veamos la distribución de los datos antes de realizar la prueba anova
+
+instalamos pacjetes necesarios
+
+```{r}
+install.packages("car") # Para la prueba de Levene
+```
+
+usamos las librerías necesarias
+
+```{r}
+library(tidyverse)
+library(here)
+library(rio)
+library(gtsummary)
+library(car)
+```
+
+cargamos los datos
+
+```{r}
+data_cancer <- import(here("data", "conoc_actit_factor_cancer_cervical.csv"))
+```
+
+```{r}
+group_by(data_cancer, religion) |> 
+  summarise(
+    count = n(),
+    mean = mean(edad_relacion_sexual, na.rm = TRUE),
+    sd = sd(edad_relacion_sexual, na.rm = TRUE),
+    min = min(edad_relacion_sexual, na.rm = TRUE),
+    max = max(edad_relacion_sexual, na.rm = TRUE)
+  )
+```
+
+Visualización
+
+```{r}
+data_cancer |>  
+  filter(!is.na(religion)& !is.na(edad_relacion_sexual))  |> 
+  ggplot(aes(y = edad_relacion_sexual, x = religion)) +
+  geom_boxplot() +
+  labs(y = "Religion", x = "edad de relación sexual")
+```
+
+realzamos pruebas preliminares para evaluar supuestos de anova
+
+```{r}
+data_cancer <- data_cancer |>
+  mutate(religion = as.factor(religion))
+```
+
+Para comprobar si las varianzas de ambos grupos son iguales, podemos evaluar su homogeneidad mediante la prueba de Levene, utilizando la función `var.test()`
+
+```{r}
+leveneTest(edad_relacion_sexual ~ religion, data = data_cancer)
+```
+
+Dado que el valor p de la prueba F (0.19) supera el nivel de significancia de 0.05, se concluye que las varianzas de los grupos son estadísticamente iguales. Esto permite aplicar la prueba t clásica asumiendo varianzas homogéneas
+
+**REALIZAMOS LA PRUEBA ANOVA**
+
+```{r}
+res_anova = aov(edad_relacion_sexual ~ religion, data = data_cancer)
+```
+
+```{r}
+summary(res_anova)
+```
+
+Dado que el valor p es mayor que el nivel de significancia 0.05, podemos concluir que no existen diferencias significativas entre los grupos.
+
+```{r}
+TukeyHSD(res_anova)
+```
+
+# **REGRESIÓN DE POISON**
+
+Usando regresión de Poisson evaluaremos la relación entre el número de numerp de parejas sexuales (`parejas_sex`) y los factores sociodemográficos.
+
+A continuación, ajustaremos modelos de regresión de Poisson para las variables predictoras mediante la función `glm()`. Posteriormente, utilizaremos `summary()` para examinar los resultados obtenidos.
+
+**variable actitud**
+
+```{r}
+reg_poisson1 = glm(parejas_sex ~ actitud, data = data_cancer, family = "poisson")
+summary(reg_poisson1)
+```
+
+**variable antec_ets**
+
+```{r}
+reg_poisson2 = glm(parejas_sex  ~ antec_ets, data = data_cancer, family = "poisson")
+summary(reg_poisson2)
+```
+
+**variable edad**
+
+```{r}
+reg_poisson2 = glm(parejas_sex  ~ edad, data = data_cancer, family = "poisson")
+summary(reg_poisson2)
+```
+
+Según los resultados de la sección *Coefficients*, todas las variables muestran una asociación estadísticamente significativa (p \< 0.05) con la cantidad de ataques de asma
+
+**INTERPRETACIÓN DE LOS RESULTADOS**
+
+En este caso, para facilitar la interpretación, los coeficientes se exponencian con el fin de obtener la razón de tasas de incidencia (IRR).
+
+```{r}
+tabla_reg_poisson <- data_cancer |>
+  tbl_uvregression(
+    include = c(actitud, antec_ets, edad),
+    y = parejas_sex ,
+    method = glm,
+    method.args = list(family = poisson),
+    exponentiate = TRUE,
+    conf.int = TRUE,
+    hide_n = TRUE,
+    add_estimate_to_reference_rows = FALSE,
+    pvalue_fun = ~ style_pvalue(.x, digits = 3),
+    estimate_fun = ~ style_number(.x, digits = 2),
+    label = list(
+      actitud ~ "Actitud",
+      antec_ets ~ "Antencedentes de ETC",
+      edad ~ "Edad"
+    )
+  ) |>
+  bold_labels() |>
+  bold_p(t = 0.05) |>
+  modify_header(estimate = "**IRR no ajustado**", p.value = "**Valor P**")
+```
+
+```{r}
+tabla_reg_poisson
+```
+
+Tener una **actitud** positiva está asociado a un mayor riesgo, con un IRR de 1.07 (IC 95%: 0.90, 1.27); sin embargo, debido a que el valor P es 0.468, esta relación no es estadísticamente significativa.
+
+Aquellos con **antecedentes de ETC** tienen un mayor riesgo, con un IRR de 1.86 (IC 95%: 1.42, 2.38).
+
+Un aumento de un año en la **edad** disminuye el riesgo, presentando un IRR de 0.99 (IC 95%: 0.98, 1.00).

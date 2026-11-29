@@ -1,0 +1,219 @@
+---
+title: "grupo_06_pc_3_2_conoc_actit_factor_cancer_cervical"
+subtitle: "semana 11: análisis de sobrevida (ejercicio con datos de ejemplo lung)"
+author:
+  - "GALO QUISPE"
+  - "ARACELY BAUTISTA"
+  - "ALVARO RAMOS"
+format:
+  html:
+    toc: true
+    toc-title: "contenido"
+    number-sections: false
+execute:
+  echo: true
+  warning: false
+  message: false
+---
+
+# análisis de sobrevida
+
+En esta práctica vamos a trabajar los métodos desarrollados en la semana 11: análisis de sobrevida, curvas de Kaplan-Meier, prueba de Log-Rank y regresión de Cox. Estos métodos permiten estudiar el tiempo que transcurre hasta que sucede un evento, como el fallecimiento de un paciente.
+
+Para hacer el ejercicio usaremos la base de ejemplo `lung`, incluida en el paquete `survival` de R. Esta base registra el tiempo de seguimiento y si ocurrió el evento. **No es la base asignada al grupo 6 sobre cáncer cervical**, ya que esa base no incluye la información de seguimiento necesaria para este tipo de análisis.
+
+## Instalación de paquetes
+
+Primero necesitamos el paquete `survival`. Si todavía no está instalado en RStudio, ejecutamos la siguiente línea **una sola vez en la consola**. Si ya está instalado, podemos pasar directamente al siguiente bloque.
+
+```{r}
+#| eval: false
+install.packages("survival")
+```
+
+Ahora cargaremos la librería para utilizar las funciones estadísticas de sobrevida.
+
+```{r}
+#| label: cargar-libreria
+library(survival)
+```
+
+# preparación de los datos
+
+Cargaremos la base `lung` y luego veremos algunas de sus variables. Para trabajar con supervivencia necesitamos principalmente el tiempo de seguimiento y una variable que indique si el evento ocurrió o no.
+
+En la base original, `status = 2` indica fallecimiento y `status = 1` indica censura. Por eso crearemos una variable llamada `evento`: **1 = fallecimiento** y **0 = censura**. También transformaremos la variable de sexo en dos categorías para facilitar la lectura.
+
+```{r}
+#| label: preparar-base
+data("lung", package = "survival")
+
+datos <- data.frame(
+  tiempo = lung$time,
+  evento = ifelse(lung$status == 2, 1, 0),
+  edad = lung$age,
+  sexo = factor(lung$sex,
+                levels = c(1, 2),
+                labels = c("Hombres", "Mujeres"))
+)
+
+datos <- na.omit(datos)
+
+head(datos)
+str(datos)
+```
+
+Ahora resumiremos la cantidad de pacientes, fallecimientos y observaciones censuradas para conocer con qué información estamos trabajando.
+
+```{r}
+#| label: resumen-datos
+resumen <- data.frame(
+  Sexo = levels(datos$sexo),
+  Pacientes = as.integer(table(datos$sexo)),
+  Fallecimientos = as.integer(tapply(datos$evento, datos$sexo, sum)),
+  Censurados = as.integer(tapply(1 - datos$evento, datos$sexo, sum))
+)
+
+knitr::kable(resumen, caption = "Resumen de pacientes según sexo y estado del evento")
+```
+
+En total se incluyen **`r nrow(datos)` pacientes**. Se registraron **`r sum(datos$evento)` fallecimientos** y **`r sum(datos$evento == 0)` observaciones censuradas**. La censura indica que no se observó el fallecimiento de la persona durante el seguimiento disponible.
+
+# curvas de kaplan-meier
+
+Para este primer análisis utilizaremos la función `survfit()`. Con ella estimaremos la probabilidad de supervivencia a lo largo del tiempo. Usaremos también `Surv()` para indicar cuál es la variable de tiempo y cuál es la variable del evento.
+
+```{r}
+#| label: kaplan-meier-general
+kaplan_general <- survfit(Surv(tiempo, evento) ~ 1, data = datos)
+
+print(kaplan_general)
+
+plot(kaplan_general,
+     xlab = "Tiempo de seguimiento (días)",
+     ylab = "Probabilidad de supervivencia",
+     main = "Curva de Kaplan-Meier",
+     conf.int = TRUE,
+     mark.time = TRUE)
+```
+
+En el gráfico, el eje horizontal representa el tiempo en días y el vertical representa la probabilidad de supervivencia. La curva desciende cuando se registran fallecimientos. Las marcas pequeñas señalan las observaciones censuradas.
+
+## Comparación de Kaplan-Meier según sexo
+
+También podemos elaborar una curva para hombres y otra para mujeres. De esta manera podremos observar si los grupos presentan diferencias en la supervivencia durante el seguimiento.
+
+```{r}
+#| label: kaplan-meier-sexo
+kaplan_sexo <- survfit(Surv(tiempo, evento) ~ sexo, data = datos)
+
+print(kaplan_sexo)
+
+plot(kaplan_sexo,
+     xlab = "Tiempo de seguimiento (días)",
+     ylab = "Probabilidad de supervivencia",
+     main = "Curvas de Kaplan-Meier según sexo",
+     lty = c(1, 2),
+     mark.time = TRUE)
+
+legend("topright",
+       legend = levels(datos$sexo),
+       lty = c(1, 2),
+       bty = "n")
+```
+
+Al comparar ambas curvas podemos observar cómo cambia la supervivencia estimada entre hombres y mujeres. Sin embargo, para decidir si las diferencias entre las curvas son estadísticamente significativas, utilizaremos la prueba de Log-Rank.
+
+# prueba de log-rank
+
+La prueba de Log-Rank permite comparar estadísticamente la supervivencia de dos grupos. Para este ejercicio vamos a comparar los resultados según sexo.
+
+**Hipótesis:**
+
+- **H0:** no existen diferencias en las funciones de supervivencia entre hombres y mujeres.
+- **H1:** existen diferencias en las funciones de supervivencia entre hombres y mujeres.
+
+Trabajaremos con un nivel de significancia de **0.05**. Aplicaremos la función `survdiff()` y luego obtendremos el valor p con `pchisq()`.
+
+```{r}
+#| label: prueba-log-rank
+log_rank <- survdiff(Surv(tiempo, evento) ~ sexo, data = datos)
+
+print(log_rank)
+
+grados_libertad <- length(log_rank$n) - 1
+p_log_rank <- pchisq(log_rank$chisq,
+                     df = grados_libertad,
+                     lower.tail = FALSE)
+
+cat("Chi-cuadrado:", round(log_rank$chisq, 4), "\n")
+cat("Grados de libertad:", grados_libertad, "\n")
+cat("Valor p:", signif(p_log_rank, 4), "\n")
+```
+
+## Regla de decisión e interpretación
+
+Si el valor p es menor que 0.05, rechazamos la hipótesis nula. En cambio, si el valor p es igual o mayor que 0.05, no la rechazamos.
+
+En nuestro análisis, el valor p fue **`r signif(p_log_rank, 4)`**. Por lo tanto, **`r if (p_log_rank < 0.05) "rechazamos H0, ya que encontramos diferencias estadísticamente significativas entre las curvas de supervivencia" else "no rechazamos H0, ya que no encontramos evidencia estadística suficiente de diferencias entre las curvas de supervivencia"`**.
+
+# regresión de cox
+
+Ahora utilizaremos el modelo de regresión de Cox, que permite analizar los factores relacionados con el tiempo hasta que ocurre un evento. Para este ejemplo estudiaremos las variables **edad** y **sexo**.
+
+La medida principal es el **Hazard Ratio (HR)**. Si el HR es mayor que 1, los datos indican un mayor riesgo instantáneo del evento; si es menor que 1, indican un menor riesgo instantáneo, manteniendo constantes las demás variables del modelo.
+
+Aplicaremos la función `coxph()` y observaremos el resumen del modelo.
+
+```{r}
+#| label: regresion-cox
+modelo_cox <- coxph(Surv(tiempo, evento) ~ edad + sexo,
+                    data = datos)
+
+resultado_cox <- summary(modelo_cox)
+print(resultado_cox)
+```
+
+Para interpretar los resultados con mayor facilidad, elaboraremos una tabla con el HR, su intervalo de confianza del 95 % y el valor p de cada variable.
+
+```{r}
+#| label: tabla-cox
+tabla_cox <- data.frame(
+  Variable = rownames(resultado_cox$coefficients),
+  HR = round(resultado_cox$conf.int[, "exp(coef)"], 3),
+  IC95_inferior = round(resultado_cox$conf.int[, "lower .95"], 3),
+  IC95_superior = round(resultado_cox$conf.int[, "upper .95"], 3),
+  Valor_p = signif(resultado_cox$coefficients[, "Pr(>|z|)"], 3)
+)
+
+knitr::kable(tabla_cox,
+             caption = "Hazard Ratios ajustados del modelo de Cox")
+```
+
+## Interpretación de la regresión de Cox
+
+En este modelo, el HR de **edad** representa el cambio multiplicativo del riesgo instantáneo de fallecimiento por cada año adicional de edad, manteniendo constante el sexo. El HR de **sexo (Mujeres)** compara a las mujeres con los hombres, manteniendo constante la edad.
+
+Para determinar si existe evidencia estadística de asociación, revisamos los valores p y los intervalos de confianza. Cuando un intervalo de confianza del 95 % del HR no incluye el valor 1, existe evidencia estadística de asociación al nivel de significancia del 5 %.
+
+Estos resultados describen asociaciones en la base utilizada y **no demuestran causalidad**.
+
+# verificación del modelo de cox
+
+Uno de los supuestos importantes de la regresión de Cox es que los riesgos sean proporcionales a lo largo del tiempo. Evaluaremos ese supuesto con la función `cox.zph()`.
+
+```{r}
+#| label: supuesto-proporcionalidad
+supuesto_cox <- cox.zph(modelo_cox)
+print(supuesto_cox)
+```
+
+Si el valor p de esta comprobación es pequeño, puede existir evidencia de que no se cumple el supuesto de riesgos proporcionales. Por eso es importante revisar estos resultados antes de interpretar el modelo como definitivo.
+
+# conclusiones
+
+En esta práctica aplicamos tres herramientas principales del análisis de sobrevida usando RStudio.
+
+Primero, con **Kaplan-Meier** representamos la supervivencia estimada de los pacientes a lo largo del tiempo y comparamos las curvas según sexo. Después, con la prueba de **Log-Rank** evaluamos si las diferencias entre esas curvas eran estadísticamente significativas. Finalmente, con la **regresión de Cox** analizamos la asociación de la edad y el sexo con el riesgo instantáneo de fallecimiento.
+
+Los análisis corresponden a la base de ejemplo **`lung`**, utilizada para desarrollar los procedimientos de la semana 11. La base asignada al grupo 6 sobre cáncer cervical no se utilizó para estos cálculos, porque no contiene tiempo de seguimiento ni censura del evento.
